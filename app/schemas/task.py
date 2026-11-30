@@ -6,12 +6,14 @@ from sqlmodel import SQLModel
 class TaskCreate(SQLModel):
     title: str
     description: Optional[str] = None
+    priority: str = "medium"
 
 
 class TaskUpdate(SQLModel):
     title: Optional[str] = None
     description: Optional[str] = None
     completed: Optional[bool] = None
+    priority: Optional[str] = None
 
 
 class TaskRead(SQLModel):
@@ -19,4 +21,5 @@ class TaskRead(SQLModel):
     title: str
     description: Optional[str]
     completed: bool
+    priority: str
     created_at: datetime
