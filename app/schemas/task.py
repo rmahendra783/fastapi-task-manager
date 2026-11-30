@@ -23,3 +23,14 @@ class TaskRead(SQLModel):
     completed: bool
     priority: str
     created_at: datetime
+
+
+class AITaskAnalyzeRequest(SQLModel):
+    goal: str
+
+
+class AITaskAnalyzeResponse(SQLModel):
+    goal: str
+    suggested_priority: str
+    estimated_minutes: int
+    subtasks: list[str]

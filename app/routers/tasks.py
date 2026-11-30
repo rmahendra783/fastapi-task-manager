@@ -4,7 +4,14 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.models.task import Task
-from app.schemas.task import TaskCreate, TaskRead, TaskUpdate
+from app.schemas.task import (
+    AITaskAnalyzeRequest,
+    AITaskAnalyzeResponse,
+    TaskCreate,
+    TaskRead,
+    TaskUpdate,
+)
+from app.services.ai_service import analyze_task_with_ai
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
@@ -21,6 +28,17 @@ def create_task(payload: TaskCreate, session: Session = Depends(get_session)):
 @router.get("/", response_model=List[TaskRead])
 def list_tasks(session: Session = Depends(get_session)):
     return session.exec(select(Task)).all()
+
+
+@router.post("/analyze", response_model=AITaskAnalyzeResponse)
+def analyze_task(payload: AITaskAnalyzeRequest):
+    try:
+        return analyze_task_with_ai(payload.goal)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Local AI service unavailable: {str(exc)}",
+        )
 
 
 @router.get("/{task_id}", response_model=TaskRead)

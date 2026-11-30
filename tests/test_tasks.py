@@ -55,3 +55,31 @@ def test_delete_task(client):
 
     get_res = client.get(f"/tasks/{task_id}")
     assert get_res.status_code == 404
+
+
+def test_analyze_task_with_ai(client, monkeypatch):
+    from app.schemas.task import AITaskAnalyzeResponse
+
+    def mock_analyze(goal: str) -> AITaskAnalyzeResponse:
+        return AITaskAnalyzeResponse(
+            goal=goal,
+            suggested_priority="high",
+            estimated_minutes=45,
+            subtasks=[
+                "Backup production PostgreSQL database",
+                "Run Alembic migration on staging",
+                "Verify zero-downtime deployment",
+            ],
+        )
+
+    monkeypatch.setattr("app.routers.tasks.analyze_task_with_ai", mock_analyze)
+
+    response = client.post(
+        "/tasks/analyze",
+        json={"goal": "Zero-downtime PostgreSQL schema migration"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["suggested_priority"] == "high"
+    assert data["estimated_minutes"] == 45
+    assert len(data["subtasks"]) == 3
