@@ -1,6 +1,13 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from sqlmodel import SQLModel
+
+
+class SubtaskRead(SQLModel):
+    id: int
+    title: str
+    completed: bool
+    task_id: int
 
 
 class TaskCreate(SQLModel):
@@ -25,6 +32,10 @@ class TaskRead(SQLModel):
     created_at: datetime
 
 
+class TaskReadWithSubtasks(TaskRead):
+    subtasks: List[SubtaskRead] = []
+
+
 class AITaskAnalyzeRequest(SQLModel):
     goal: str
 
@@ -33,4 +44,4 @@ class AITaskAnalyzeResponse(SQLModel):
     goal: str
     suggested_priority: str
     estimated_minutes: int
-    subtasks: list[str]
+    subtasks: List[str]

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
-from typing import Optional
-from sqlmodel import Field, SQLModel
+from typing import List, Optional
+from sqlmodel import Field, Relationship, SQLModel
 
 
 class Task(SQLModel, table=True):
@@ -18,3 +18,21 @@ class Task(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
+
+    # Rails equivalent: has_many :subtasks, dependent: :destroy
+    subtasks: List["Subtask"] = Relationship(
+        back_populates="task",
+        cascade_delete=True,
+    )
+
+
+class Subtask(SQLModel, table=True):
+    __tablename__ = "subtasks"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    title: str = Field(max_length=255)
+    completed: bool = Field(default=False)
+    task_id: int = Field(foreign_key="tasks.id", ondelete="CASCADE")
+
+    # Rails equivalent: belongs_to :task
+    task: Optional[Task] = Relationship(back_populates="subtasks")

@@ -83,3 +83,32 @@ def test_analyze_task_with_ai(client, monkeypatch):
     assert data["suggested_priority"] == "high"
     assert data["estimated_minutes"] == 45
     assert len(data["subtasks"]) == 3
+
+
+def test_generate_and_save_task_with_subtasks(client, monkeypatch):
+    from app.schemas.task import AITaskAnalyzeResponse
+
+    def mock_analyze(goal: str) -> AITaskAnalyzeResponse:
+        return AITaskAnalyzeResponse(
+            goal=goal,
+            suggested_priority="high",
+            estimated_minutes=60,
+            subtasks=[
+                "Design relational schema",
+                "Run Alembic migration",
+                "Verify eager loading with selectinload",
+            ],
+        )
+
+    monkeypatch.setattr("app.routers.tasks.analyze_task_with_ai", mock_analyze)
+
+    response = client.post(
+        "/tasks/generate",
+        json={"goal": "Implement One-to-Many Task Subtasks"},
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["title"] == "Implement One-to-Many Task Subtasks"
+    assert data["priority"] == "high"
+    assert len(data["subtasks"]) == 3
+    assert data["subtasks"][0]["title"] == "Design relational schema"
