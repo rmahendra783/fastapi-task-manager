@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 from sqlmodel import Field, Relationship, SQLModel
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class Task(SQLModel, table=True):
@@ -18,6 +21,10 @@ class Task(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
+
+    # Rails equivalent: belongs_to :user
+    user_id: int = Field(foreign_key="users.id", ondelete="CASCADE")
+    owner: Optional["User"] = Relationship(back_populates="tasks")
 
     # Rails equivalent: has_many :subtasks, dependent: :destroy
     subtasks: List["Subtask"] = Relationship(

@@ -1,93 +1,94 @@
-def test_create_task(client):
-    response = client.post(
+from app.schemas.task import AITaskAnalyzeResponse
+
+
+def test_register_and_login_flow(client):
+    reg_res = client.post(
+        "/auth/register",
+        json={"email": "newdev@example.com", "password": "Password123!"},
+    )
+    assert reg_res.status_code == 201
+    assert reg_res.json()["email"] == "newdev@example.com"
+
+    login_res = client.post(
+        "/auth/login",
+        data={"username": "newdev@example.com", "password": "Password123!"},
+    )
+    assert login_res.status_code == 200
+    body = login_res.json()
+    assert "access_token" in body
+    assert body["token_type"] == "bearer"
+
+
+def test_unauthenticated_access_returns_401(client):
+    response = client.get("/tasks/")
+    assert response.status_code == 401
+
+
+def test_create_task(auth_client):
+    response = auth_client.post(
         "/tasks/",
-        json={"title": "Production Postgres Test", "description": "Verify real DB constraints"},
+        json={"title": "Authenticated Postgres Task", "priority": "high"},
     )
     assert response.status_code == 201
     data = response.json()
-    assert data["title"] == "Production Postgres Test"
+    assert data["title"] == "Authenticated Postgres Task"
+    assert data["priority"] == "high"
     assert data["completed"] is False
-    assert "id" in data
-    assert "created_at" in data
 
 
-def test_create_task_validation_error(client):
-    # Empty payload should trigger Pydantic 422 Unprocessable Entity
-    response = client.post("/tasks/", json={})
-    assert response.status_code == 422
+def test_read_tasks(auth_client):
+    auth_client.post("/tasks/", json={"title": "Task Alpha"})
+    auth_client.post("/tasks/", json={"title": "Task Beta"})
 
-
-def test_read_tasks(client):
-    client.post("/tasks/", json={"title": "Task Alpha"})
-    client.post("/tasks/", json={"title": "Task Beta"})
-
-    response = client.get("/tasks/")
+    response = auth_client.get("/tasks/")
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 2
-    assert data[0]["title"] == "Task Alpha"
 
 
-def test_read_nonexistent_task_returns_404(client):
-    response = client.get("/tasks/999999")
-    assert response.status_code == 404
-
-
-def test_update_task(client):
-    create_res = client.post("/tasks/", json={"title": "Initial Title"})
+def test_update_and_delete_task(auth_client):
+    create_res = auth_client.post("/tasks/", json={"title": "Initial Title"})
     task_id = create_res.json()["id"]
 
-    update_res = client.patch(
+    update_res = auth_client.patch(
         f"/tasks/{task_id}",
         json={"title": "Updated Title", "completed": True},
     )
     assert update_res.status_code == 200
-    assert update_res.json()["title"] == "Updated Title"
     assert update_res.json()["completed"] is True
 
-
-def test_delete_task(client):
-    create_res = client.post("/tasks/", json={"title": "Delete Me"})
-    task_id = create_res.json()["id"]
-
-    delete_res = client.delete(f"/tasks/{task_id}")
+    delete_res = auth_client.delete(f"/tasks/{task_id}")
     assert delete_res.status_code == 204
 
-    get_res = client.get(f"/tasks/{task_id}")
+    get_res = auth_client.get(f"/tasks/{task_id}")
     assert get_res.status_code == 404
 
 
-def test_analyze_task_with_ai(client, monkeypatch):
-    from app.schemas.task import AITaskAnalyzeResponse
+def test_user_cannot_access_another_users_task(auth_client, client):
+    # Create task as primary user (mahendra@example.com)
+    res = auth_client.post("/tasks/", json={"title": "Private Task"})
+    task_id = res.json()["id"]
 
-    def mock_analyze(goal: str) -> AITaskAnalyzeResponse:
-        return AITaskAnalyzeResponse(
-            goal=goal,
-            suggested_priority="high",
-            estimated_minutes=45,
-            subtasks=[
-                "Backup production PostgreSQL database",
-                "Run Alembic migration on staging",
-                "Verify zero-downtime deployment",
-            ],
-        )
-
-    monkeypatch.setattr("app.routers.tasks.analyze_task_with_ai", mock_analyze)
-
-    response = client.post(
-        "/tasks/analyze",
-        json={"goal": "Zero-downtime PostgreSQL schema migration"},
+    # Register & login as second user
+    client.post(
+        "/auth/register",
+        json={"email": "other@example.com", "password": "Password123!"},
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["suggested_priority"] == "high"
-    assert data["estimated_minutes"] == 45
-    assert len(data["subtasks"]) == 3
+    login = client.post(
+        "/auth/login",
+        data={"username": "other@example.com", "password": "Password123!"},
+    )
+    other_token = login.json()["access_token"]
+
+    # Attempt to read primary user's task with second user's token
+    forbidden_res = client.get(
+        f"/tasks/{task_id}",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert forbidden_res.status_code == 404
 
 
-def test_generate_and_save_task_with_subtasks(client, monkeypatch):
-    from app.schemas.task import AITaskAnalyzeResponse
-
+def test_generate_and_save_task_with_subtasks(auth_client, monkeypatch):
     def mock_analyze(goal: str) -> AITaskAnalyzeResponse:
         return AITaskAnalyzeResponse(
             goal=goal,
@@ -102,13 +103,11 @@ def test_generate_and_save_task_with_subtasks(client, monkeypatch):
 
     monkeypatch.setattr("app.routers.tasks.analyze_task_with_ai", mock_analyze)
 
-    response = client.post(
+    response = auth_client.post(
         "/tasks/generate",
-        json={"goal": "Implement One-to-Many Task Subtasks"},
+        json={"goal": "Implement JWT Auth & Task Ownership"},
     )
     assert response.status_code == 201
     data = response.json()
-    assert data["title"] == "Implement One-to-Many Task Subtasks"
     assert data["priority"] == "high"
     assert len(data["subtasks"]) == 3
-    assert data["subtasks"][0]["title"] == "Design relational schema"

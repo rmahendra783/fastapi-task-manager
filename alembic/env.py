@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
 from alembic import context
+from app.models.user import User
 from app.models.task import Task, Subtask  # noqa: F401 - register models with SQLModel.metadata
 
 load_dotenv()

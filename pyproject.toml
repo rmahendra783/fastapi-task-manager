@@ -13,7 +13,11 @@ dependencies = [
     "openai>=3.60.0",
     "psycopg2-binary>=2.9.13",
     "psycopg[binary]>=3.3.9",
+    "pwdlib[argon2]>=0.4.2",
+    "pydantic[email]>=2.14.4",
+    "pyjwt>=2.15.1",
     "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
     "sqlmodel>=0.0.50",
     "uvicorn[standard]>=0.55.0",
 ]
