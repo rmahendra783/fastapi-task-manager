@@ -111,3 +111,51 @@ def test_generate_and_save_task_with_subtasks(auth_client, monkeypatch):
     data = response.json()
     assert data["priority"] == "high"
     assert len(data["subtasks"]) == 3
+
+
+def test_filter_search_and_pagination(auth_client):
+    auth_client.post("/tasks/", json={"title": "Docker Setup", "priority": "high"})
+    auth_client.post("/tasks/", json={"title": "Write Pytest", "priority": "medium"})
+    auth_client.post("/tasks/", json={"title": "Docker Compose CI", "priority": "high"})
+
+    # Filter by priority & search
+    res = auth_client.get("/tasks/?priority=high&search=docker")
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data) == 2
+
+    # Pagination limit
+    page_res = auth_client.get("/tasks/?limit=1&offset=0")
+    assert page_res.status_code == 200
+    assert len(page_res.json()) == 1
+
+
+def test_subtask_toggle_and_progress_percentage(auth_client, monkeypatch):
+    def mock_analyze(goal: str) -> AITaskAnalyzeResponse:
+        return AITaskAnalyzeResponse(
+            goal=goal,
+            suggested_priority="high",
+            estimated_minutes=30,
+            subtasks=["Step 1", "Step 2"],
+        )
+
+    monkeypatch.setattr("app.routers.tasks.analyze_task_with_ai", mock_analyze)
+
+    create_res = auth_client.post("/tasks/generate", json={"goal": "Progress Test"})
+    task = create_res.json()
+    assert task["progress_percentage"] == 0.0
+
+    # Complete first subtask -> 50% progress
+    sub1_id = task["subtasks"][0]["id"]
+    sub2_id = task["subtasks"][1]["id"]
+    auth_client.patch(f"/tasks/{task['id']}/subtasks/{sub1_id}", json={"completed": True})
+
+    mid_res = auth_client.get(f"/tasks/{task['id']}").json()
+    assert mid_res["progress_percentage"] == 50.0
+    assert mid_res["completed"] is False
+
+    # Complete second subtask -> 100% progress & parent auto-completed
+    auth_client.patch(f"/tasks/{task['id']}/subtasks/{sub2_id}", json={"completed": True})
+    final_res = auth_client.get(f"/tasks/{task['id']}").json()
+    assert final_res["progress_percentage"] == 100.0
+    assert final_res["completed"] is True

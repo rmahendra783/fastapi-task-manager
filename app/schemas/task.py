@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
+from pydantic import computed_field
 from sqlmodel import SQLModel
 
 
@@ -8,6 +9,11 @@ class SubtaskRead(SQLModel):
     title: str
     completed: bool
     task_id: int
+
+
+class SubtaskUpdate(SQLModel):
+    title: Optional[str] = None
+    completed: Optional[bool] = None
 
 
 class TaskCreate(SQLModel):
@@ -34,6 +40,14 @@ class TaskRead(SQLModel):
 
 class TaskReadWithSubtasks(TaskRead):
     subtasks: List[SubtaskRead] = []
+
+    @computed_field
+    @property
+    def progress_percentage(self) -> float:
+        if not self.subtasks:
+            return 100.0 if self.completed else 0.0
+        done = sum(1 for s in self.subtasks if s.completed)
+        return round((done / len(self.subtasks)) * 100, 1)
 
 
 class AITaskAnalyzeRequest(SQLModel):

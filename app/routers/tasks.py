@@ -1,5 +1,5 @@
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
@@ -10,6 +10,8 @@ from app.models.user import User
 from app.schemas.task import (
     AITaskAnalyzeRequest,
     AITaskAnalyzeResponse,
+    SubtaskRead,
+    SubtaskUpdate,
     TaskCreate,
     TaskRead,
     TaskReadWithSubtasks,
@@ -35,6 +37,11 @@ def create_task(
 
 @router.get("/", response_model=List[TaskReadWithSubtasks])
 def list_tasks(
+    priority: Optional[str] = Query(default=None, description="Filter by priority: low, medium, high"),
+    completed: Optional[bool] = Query(default=None, description="Filter by completion status"),
+    search: Optional[str] = Query(default=None, min_length=1, description="Case-insensitive title search"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
@@ -43,6 +50,15 @@ def list_tasks(
         .where(Task.user_id == current_user.id)
         .options(selectinload(Task.subtasks))
     )
+
+    if priority is not None:
+        statement = statement.where(Task.priority == priority.lower())
+    if completed is not None:
+        statement = statement.where(Task.completed == completed)
+    if search is not None:
+        statement = statement.where(Task.title.ilike(f"%{search}%"))
+
+    statement = statement.order_by(Task.id.desc()).offset(offset).limit(limit)
     return session.exec(statement).all()
 
 
@@ -141,6 +157,45 @@ def update_task(
     session.commit()
     session.refresh(task)
     return task
+
+
+@router.patch("/{task_id}/subtasks/{subtask_id}", response_model=SubtaskRead)
+def update_subtask(
+    task_id: int,
+    subtask_id: int,
+    payload: SubtaskUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    # Verify task ownership first
+    task = session.exec(
+        select(Task)
+        .where(Task.id == task_id, Task.user_id == current_user.id)
+        .options(selectinload(Task.subtasks))
+    ).first()
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
+        )
+
+    subtask = next((s for s in task.subtasks if s.id == subtask_id), None)
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Subtask not found"
+        )
+
+    update_data = payload.model_dump(exclude_unset=True)
+    subtask.sqlmodel_update(update_data)
+    session.add(subtask)
+
+    # Auto-sync parent task completion if all subtasks are completed
+    if task.subtasks:
+        task.completed = all(s.completed for s in task.subtasks)
+        session.add(task)
+
+    session.commit()
+    session.refresh(subtask)
+    return subtask
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
